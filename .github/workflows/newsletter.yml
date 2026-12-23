@@ -1,0 +1,67 @@
+name: SZN newsletter
+on:
+  schedule:
+    # Tuesday and Friday. The script only goes ahead from 9:45 AM Toronto time, so one of the
+    # first two is the 10 AM run (summer or winter) and the rest are retries.
+    - cron: "2 14,15,16 * * 2,5"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "test = sample posts, no Zoho. draft = real posts, Zoho draft only, no send."
+        type: choice
+        options: [test, draft, discover]
+        default: test
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: newsletter
+jobs:
+  newsletter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: github-pages
+    env:
+      MODE: ${{ inputs.mode || 'send' }}
+      BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
+      ZOHO_CLIENT_ID: ${{ secrets.ZOHO_CLIENT_ID }}
+      ZOHO_CLIENT_SECRET: ${{ secrets.ZOHO_CLIENT_SECRET }}
+      ZOHO_REFRESH_TOKEN: ${{ secrets.ZOHO_REFRESH_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip }
+      - run: pip install -q -r requirements.txt
+      - name: Is an issue due?
+        id: due
+        run: |
+          if [ "$MODE" != "send" ]; then echo "go=$([ "$MODE" = discover ] && echo no || echo yes)" >> "$GITHUB_OUTPUT"
+          elif [ "${{ vars.SEND_ENABLED }}" != "true" ]; then echo "Sending is switched off"; echo "go=no" >> "$GITHUB_OUTPUT"
+          else r=$(python newsletter.py due); echo "Due: $r"; echo "go=$r" >> "$GITHUB_OUTPUT"; fi
+      - name: List Zoho segments
+        if: env.MODE == 'discover'
+        run: python newsletter.py discover
+      - name: Install browser for the layout check
+        if: steps.due.outputs.go == 'yes'
+        run: playwright install --with-deps chromium
+      - name: Build the email
+        if: steps.due.outputs.go == 'yes'
+        run: |
+          if [ "$MODE" = test ]; then export BUFFER_FIXTURE=sample_posts.json; fi
+          python newsletter.py build
+      - name: Save the issue
+        if: steps.due.outputs.go == 'yes' && env.MODE != 'test'
+        run: |
+          git config user.name "newsletter-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python newsletter.py save
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.due.outputs.go == 'yes'
+        with: { path: site }
+      - uses: actions/deploy-pages@v4
+        if: steps.due.outputs.go == 'yes'
+      - name: Create the Zoho campaign
+        if: steps.due.outputs.go == 'yes' && env.MODE != 'test'
+        run: python newsletter.py zoho --mode "$MODE"
