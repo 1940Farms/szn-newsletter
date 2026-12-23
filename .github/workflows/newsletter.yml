@@ -45,7 +45,9 @@ jobs:
         run: python newsletter.py discover
       - name: Install browser for the layout check
         if: steps.due.outputs.go == 'yes'
-        run: playwright install --with-deps chromium
+        run: |
+          playwright install --with-deps chromium
+          sudo apt-get install -y -q fonts-roboto-unhinted >/dev/null  # the condensed font Android phones use
       - name: Build the email
         if: steps.due.outputs.go == 'yes'
         run: |

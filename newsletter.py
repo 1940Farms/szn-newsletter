@@ -319,16 +319,35 @@ def zoho(tok, path, **data):
         raise Stop(f"Zoho {path} gave an unreadable answer ({r.status_code})")
 
 
+def topic_id(tok):
+    if CFG.get("topic_id"):
+        return CFG["topic_id"]
+    r = requests.get("https://ma.zoho.com/api/v1/topics", timeout=60, headers={"Authorization": "Zoho-oauthtoken " + tok},
+                     params={"details": "{from_index:0,range:100}"})
+    try:
+        data = r.json()
+    except ValueError:
+        raise Stop(f"Zoho topics gave an unreadable answer ({r.status_code})")
+    if str(data.get("code")) == "4016":
+        return ""  # topics are not switched on for this account
+    hits = [str(t["topicId"]) for t in data.get("topicDetails", []) if t.get("topicName", "").strip().lower() == CFG["topic_name"].lower()]
+    if len(hits) != 1:
+        raise Stop(f"Could not find the topic '{CFG['topic_name']}' ({data.get('code')} {data.get('message')})")
+    return hits[0]
+
+
 def segment_id(tok):
+    if CFG.get("segment_id"):
+        return CFG["segment_id"]
     found = {}
     for lst in zoho(tok, "getmailinglists", range=100).get("list_of_details", []):
         seg = lst.get("segments") or "{}"
         seg = json.loads(seg) if isinstance(seg, str) else seg
         for k, v in (seg.items() if isinstance(seg, dict) else []):
-            found[str(k)] = v if isinstance(v, str) else json.dumps(v)
-    hits = [k for k, v in found.items() if CFG["segment_name"].lower() in v.lower() or k.lower() == CFG["segment_name"].lower()]
-    if CFG.get("segment_id"):
-        return CFG["segment_id"]
+            found[str(k)] = str(v)
+    want = CFG["segment_name"].lower()  # exact match only, so it can never go to a wider audience
+    hits = {k for k, v in found.items() if v.strip().lower() == want} | {v for k, v in found.items() if k.strip().lower() == want}
+    hits = [x for x in hits if x.isdigit()]
     if len(hits) != 1:
         raise Stop(f"Could not find exactly one segment called '{CFG['segment_name']}'. Run discover.")
     return hits[0]
@@ -339,6 +358,7 @@ def discover():
     for lst in zoho(tok, "getmailinglists", range=100).get("list_of_details", []):
         print("LIST", lst.get("listname"), "| contacts:", lst.get("noofleads"), "| segments:", lst.get("segments"))
     print("Segment used:", segment_id(tok))
+    print("Topic used:", topic_id(tok) or "none, topics are off")
 
 
 def campaign(mode):
@@ -360,8 +380,9 @@ def campaign(mode):
     args = {"campaignname": issue["title"] + ("" if mode == "send" else " (automation test)"), "from_email": CFG["from_email"],
             "from_name": CFG["from_name"], "subject": issue["subject"], "content_url": url,
             "segments": f"[{segment_id(tok)}]"}
-    if CFG.get("topic_id"):
-        args["topicId"] = CFG["topic_id"]
+    topic = topic_id(tok)
+    if topic:
+        args["topicId"] = topic
     made = zoho(tok, "createCampaign", **args)
     key = made.get("campaignKey") or made.get("campaignkey")
     if str(made.get("code")) not in ("200", "0") or not key:
@@ -374,6 +395,7 @@ def campaign(mode):
     push(f"Sending {issue['title']}")  # if this fails we stop here, before anything is sent
     history = load(HISTORY)
     sent = zoho(tok, "sendcampaign", campaignkey=key)
+    sent = sent.get("response", sent)
     entry = next(h for h in history["issues"] if h["date"] == issue["date"])
     entry["status"] = "submitted" if str(sent.get("code")) in ("200", "0") else "failed"
     save(HISTORY, history)

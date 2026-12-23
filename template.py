@@ -11,12 +11,13 @@ HEADER_GIF = "https://stratus.campaign-image.com/images/szn_animated_logo___emai
 COWBOY = "https://stratus.campaign-image.com/images/szn_cowboy___email_red_zc_v5_1469281000002644011.png"
 ICON = lambda name, col: f"https://img.icons8.com/ios-filled/100/{col}/{name}.png"
 
-def nb(t):
+def nb(t, most=99):
+    """Keep the last two words together, unless that makes a piece too wide for a phone."""
     parts = re.split(r'(<br>)', t); out = []
     for x in parts:
         if x == '<br>': out.append(x); continue
         m = re.match(r'^(.*\S)\s+(\S+)$', x, re.S)
-        out.append(m.group(1) + '&nbsp;' + m.group(2) if m and '<' not in m.group(2) and len(x.split()) >= 3 else x)
+        out.append(m.group(1) + '&nbsp;' + m.group(2) if m and '<' not in m.group(2) and len(x.split()) >= 3 and len(' '.join(x.split()[-2:])) <= most else x)
     return ''.join(out)
 
 def p(text, color, size=16, mb=0, extra=""):
@@ -70,7 +71,7 @@ def product(prod, last, n=2):
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:{CARD}; border:1px solid #3A3731;"><tr>
 <td width="110" align="center" valign="middle" style="padding:6px 0 6px 6px;"><a href="{prod['url']}" target="_blank"><img src="{prod['img']}" width="110" alt="{prod['name']}" style="display:block;width:110px;height:auto;color:{CREAM};font-family:{BODY};font-size:11px;"></a></td>
 <td valign="middle" style="padding:12px 12px 12px 4px;">
-<p class="hd" style="margin:0 0 8px 0; font-family:{HEAD}; font-size:21px; line-height:21px; font-weight:900; text-transform:uppercase; color:#FFFFFF; white-space:nowrap;">{prod['name']}</p>
+<p class="hd" style="margin:0 0 8px 0; font-family:{HEAD}; font-size:21px; line-height:21px; font-weight:900; text-transform:uppercase; color:#FFFFFF;">{prod['name']}</p>
 <a href="{prod['url']}" target="_blank" style="font-family:{BODY}; font-size:11px; font-weight:700; letter-spacing:1px; text-transform:uppercase; color:{PINK}; text-decoration:none;">Shop&nbsp;&rarr;</a>{extra}
 </td></tr></table></td>'''
 
@@ -117,7 +118,7 @@ def build(c):
 <!-- Feature recipe -->
 <tr><td class="px" style="background:{INK}; padding:36px 32px 40px 32px;">
 <!--[if !mso]><!--><div class="mob" style="display:none;max-height:0;overflow:hidden;mso-hide:all;">
-<h1 class="hd" style="margin:0 0 18px 0; font-family:{HEAD}; font-size:50px; line-height:46px; font-weight:900; text-transform:uppercase; letter-spacing:0.5px; color:#FFFFFF;">{nb(c['hero'])}</h1>
+<h1 class="hd" style="margin:0 0 18px 0; font-family:{HEAD}; font-size:50px; line-height:46px; font-weight:900; text-transform:uppercase; letter-spacing:0.5px; color:#FFFFFF;">{nb(c['hero'], 13)}</h1>
 </div><!--<![endif]-->
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr>
 <td class="fimg" width="240" height="300" valign="top" background="{c['recipe_img']}" bgcolor="{CARD}" style="width:240px; height:300px; background-color:{CARD}; background-image:url('{c['recipe_img']}'); background-size:cover; background-position:center center; background-repeat:no-repeat; border:2px solid {CREAM};">
@@ -125,7 +126,7 @@ def build(c):
 </td>
 <td class="fgap" width="26" style="width:26px; font-size:0; line-height:0;">&nbsp;</td>
 <td class="ftext" valign="middle">
-<h1 class="hd desk" style="margin:0 0 14px 0; font-family:{HEAD}; font-size:44px; line-height:42px; font-weight:900; text-transform:uppercase; letter-spacing:0.5px; color:#FFFFFF;">{nb(c['hero'])}</h1>
+<h1 class="hd desk" style="margin:0 0 14px 0; font-family:{HEAD}; font-size:44px; line-height:42px; font-weight:900; text-transform:uppercase; letter-spacing:0.5px; color:#FFFFFF;">{nb(c['hero'], 13)}</h1>
 {p(c['recipe_blurb'], CREAM, 16, 24)}
 {sticker("Get the recipe", c['recipe_url'], RED, "#FFFFFF", CREAM)}
 </td></tr></table>
