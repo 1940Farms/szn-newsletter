@@ -161,7 +161,8 @@ def buffer_posts():
 
 def pick_posts(history, today):
     used = set() if os.environ.get("BUFFER_FIXTURE") else {x for h in history["issues"] for x in h["posts"]}
-    out = []
+    recent = [h["recipe"].rsplit("/", 1)[1].replace("-", " ") for h in history["issues"][-6:]]
+    out, spare = [], []
     for p in sorted(buffer_posts(), key=lambda x: x.get("sentAt") or x.get("dueAt") or "", reverse=True):
         m = re.match(r"\s*FULL RECIPES? BELOW\W*(.+)", p.get("text") or "", re.I)
         link = p.get("externalLink") or ""
@@ -178,10 +179,17 @@ def pick_posts(history, today):
         if any(similar(title, q["title"]) for q in out):
             continue
         video = str(p["assets"][0].get("type", "")).lower() == "video"
-        out.append({"code": code.group(1), "link": link, "title": title, "age": age, "video": video,
+        post = ({"code": code.group(1), "link": link, "title": title, "age": age, "video": video,
                     "thumb": p["assets"][0].get("thumbnail") or p["assets"][0].get("source")})
+        if any(similar(title, x) for x in recent):
+            spare.append(post)  # that recipe led a recent email; use it only if there's nothing else
+            continue
+        out.append(post)
         if len(out) == 3:
             return out
+    out += spare[:3 - len(out)]
+    if len(out) == 3:
+        return out
     raise Stop(f"Only {len(out)} unused live recipe posts found, 3 are needed")
 
 
@@ -322,21 +330,24 @@ def zoho(tok, path, **data):
 def topic_id(tok):
     if CFG.get("topic_id"):
         return CFG["topic_id"]
-    data = {}
-    # Zoho's documented form is refused, so try proper JSON first.
-    for q in ({"details": '{"from_index":0,"range":100}'}, {"details": '{"from_index":"0","range":"100"}'}, {}, {"resfmt": "JSON"}):
+    data, topics = {}, {}
+    # Zoho's documented form is refused, so try a few and collect every topic returned.
+    tries = [{"details": '{"from_index":%d,"range":%d}' % x} for x in ((0, 100), (1, 100), (0, 20), (1, 20), (0, 1), (1, 1), (2, 1), (3, 1))]
+    for q in tries + [{}, {"resfmt": "JSON"}, {"from_index": 0, "range": 20}]:
         r = requests.get("https://ma.zoho.com/api/v1/topics", timeout=60, headers={"Authorization": "Zoho-oauthtoken " + tok}, params=q)
         try:
             data = r.json()
         except ValueError:
             continue
-        if data.get("topicDetails"):
+        for t in data.get("topicDetails") or []:
+            topics[str(t.get("topicId"))] = t.get("topicName", "")
+        if CFG["topic_name"].lower() in [v.strip().lower() for v in topics.values()]:
             break
     if str(data.get("code")) == "4016":
         return ""  # topics are not switched on for this account
-    hits = [str(t["topicId"]) for t in data.get("topicDetails", []) if t.get("topicName", "").strip().lower() == CFG["topic_name"].lower()]
+    hits = [k for k, v in topics.items() if v.strip().lower() == CFG["topic_name"].lower()]
     if len(hits) != 1:
-        raise Stop(f"Could not find the topic '{CFG['topic_name']}' ({data.get('code')} {data.get('message')})")
+        raise Stop(f"Could not find the topic '{CFG['topic_name']}' among {topics} ({data.get('code')} {data.get('message')}, fields {sorted(data)})")
     return hits[0]
 
 
