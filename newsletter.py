@@ -356,17 +356,25 @@ def segment_id(tok):
 def discover():
     """Logs are public: print structure and segment names only, never contacts, owners or list keys."""
     tok = zoho_token()
-    for args in ({}, {"fromindex": 1, "range": 20}, {"sort": "asc", "fromindex": 1, "range": 20}):
-        d = zoho(tok, "getmailinglists", **args)
-        lists = d.get("list_of_details") or []
-        print("Lists with", args, "->", "code", d.get("code"), "|", d.get("message"), "| status", d.get("status"), "| fields", sorted(d), "| lists", len(lists))
-        for x in lists:
-            print("   fields", sorted(x), "| segments", type(x.get("segments")).__name__, str(x.get("segments"))[:600])
-    try:
-        print("Topic used:", topic_id(tok) or "none, topics are off")
-    except Stop as e:
-        print("Topic:", e)
-    print("Segment used:", segment_id(tok))
+    head = {"Authorization": "Zoho-oauthtoken " + tok}
+    for host in ("marketingautomation.zoho.com", "ma.zoho.com"):
+        for method in ("POST", "GET"):
+            r = requests.request(method, f"https://{host}/api/v1/getmailinglists", headers=head, timeout=60,
+                                 params={"resfmt": "JSON", "sort": "asc", "fromindex": 1, "range": 20})
+            try:
+                d = r.json()
+            except ValueError:
+                d = {}
+            lists = d.get("list_of_details") or []
+            print(host, method, r.status_code, r.headers.get("content-type"), "| code", d.get("code", d.get("Code")),
+                  "|", d.get("message"), "| lists", len(lists))
+            for x in lists:
+                print("   fields", sorted(x), "| segments", str(x.get("segments"))[:600])
+    for host in ("ma.zoho.com", "marketingautomation.zoho.com"):
+        r = requests.get(f"https://{host}/api/v1/topics", headers=head, timeout=60, params={"details": "{from_index:0,range:20}"})
+        body = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", r.text))[:200]
+        print("topics", host, r.status_code, r.headers.get("content-type"), "|", [t.get("topicName") for t in r.json().get("topicDetails", [])]
+              if "topicDetails" in r.text else body)
 
 
 def campaign(mode):
