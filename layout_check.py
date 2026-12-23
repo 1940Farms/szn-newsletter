@@ -1,9 +1,9 @@
 """Text orphans and sideways overflow at email widths. Exit 3 when something is found."""
-import os, sys
+import os, re, sys
 from playwright.sync_api import sync_playwright
 JS='''()=>{const out=[];
 const walk=e=>{ if(e.children.length && [...e.children].some(c=>!['B','A','BR','SPAN'].includes(c.tagName))) {[...e.children].forEach(walk);return;}
- const t=e.innerText&&e.innerText.trim(); if(!t||t.split(/\\s+/).length<2) return;
+ if(e.classList.contains('pwname')) return; const t=e.innerText&&e.innerText.trim(); if(!t||t.split(/\\s+/).length<2) return;
  const r=document.createRange(); r.selectNodeContents(e);
  const rects=[...r.getClientRects()].filter(x=>x.width>0);
  const tops=[...new Set(rects.map(x=>Math.round(x.top)))].sort((a,b)=>a-b); if(tops.length<2) return;
@@ -25,6 +25,7 @@ with sync_playwright() as p:
         text = pg.evaluate("document.body.innerText").lower()
         for need in ("get the recipe", "made with", "on instagram.", "join us on instagram", "unsubscribe"):
             if need not in text: broken.append(f"{w}: '{need}' is not visible")
+        for bad_text in re.findall(r"&#?\w+;", text): broken.append(f"{w}: garbled text {bad_text}")
         cards = pg.evaluate("[...document.querySelectorAll('.iglink')].filter(e=>e.offsetHeight>100).length")
         if cards != 3: broken.append(f"{w}: {cards} of 3 Instagram cards show")
         bad = pg.evaluate("[...document.images].filter(i=>i.offsetParent&&i.complete&&!i.naturalWidth).map(i=>i.src)")

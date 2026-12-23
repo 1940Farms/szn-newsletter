@@ -17,7 +17,7 @@ def nb(t, most=99):
     for x in parts:
         if x == '<br>': out.append(x); continue
         m = re.match(r'^(.*\S)\s+(\S+)$', x, re.S)
-        out.append(m.group(1) + '&nbsp;' + m.group(2) if m and '<' not in m.group(2) and len(x.split()) >= 3 and len(' '.join(x.split()[-2:])) <= most else x)
+        out.append(m.group(1) + '&nbsp;' + m.group(2) if m and '<' not in m.group(2) and len(x.split()) >= 3 and len(html.unescape(' '.join(x.split()[-2:]))) <= most else x)
     return ''.join(out)
 
 def p(text, color, size=16, mb=0, extra=""):
@@ -63,7 +63,20 @@ def ig_card(post, last):
 </a>
 </td></tr></table></td>'''
 
+def product_wide(prod):
+    """One product: big bottle, what it tastes like, and a real button."""
+    return f'''<td valign="top">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:{CARD}; border:1px solid #3A3731;"><tr>
+<td class="pwimg" width="150" align="center" valign="middle" style="width:150px; padding:20px 0;"><a href="{prod['url']}" target="_blank"><img src="{prod.get('big') or prod['img']}" height="190" alt="{prod['name']}" style="display:block;height:190px;width:auto;margin:0 auto;color:{CREAM};font-family:{BODY};font-size:11px;"></a></td>
+<td valign="middle" style="padding:20px 24px 20px 4px;">
+<p class="hd pwname" style="margin:0 0 10px 0; font-family:{HEAD}; font-size:34px; line-height:34px; font-weight:900; text-transform:uppercase; letter-spacing:0.5px; color:#FFFFFF;">{nb(prod['name'], 13)}</p>
+{p(prod['about'], CREAM, 15, 16)}
+{sticker("Shop it", prod['url'], CREAM, INK, RED, pad="10px 20px", size=12)}
+</td></tr></table></td>'''
+
 def product(prod, last, n=2):
+    if n == 1 and prod.get("about"):
+        return product_wide(prod)
     pad = "" if last else "padding-right:12px;"
     w = f"{100//n}%"
     extra = f'''<br><a href="{prod['extra_url']}" target="_blank" style="display:inline-block; margin-top:10px; font-family:{BODY}; font-size:11px; font-weight:700; letter-spacing:1px; text-transform:uppercase; color:{PINK}; text-decoration:none;">{nb(prod['extra'])}&nbsp;&rarr;</a>''' if prod.get('extra') else ""
@@ -90,6 +103,7 @@ def build(c):
   .col{{display:block!important;width:100%!important;padding:0 0 14px 0!important;}}
   .hero{{font-size:50px!important;line-height:46px!important;}} .igcard{{height:300px!important;}} .iglink{{height:300px!important;}}
   .mast{{height:250px!important;}} .sharebig{{font-size:64px!important;line-height:56px!important;}}
+  .pwimg{{width:112px!important;}} .pwname{{font-size:26px!important;line-height:26px!important;}}
   .bottles{{display:none!important;}} .mlogo{{display:block!important;width:100%!important;padding:0 0 16px 0!important;}} .mlogo img{{margin:0 auto!important;width:170px!important;}} .mnav{{display:block!important;width:100%!important;}} .mob{{display:block!important;max-height:none!important;overflow:visible!important;}} .desk{{display:none!important;}} .fimg{{display:block!important;width:auto!important;height:220px!important;}} .fimglink{{height:220px!important;}} .fgap{{display:none!important;}} .ftext{{display:block!important;width:100%!important;padding-top:22px!important;}} .sharecol{{width:100%!important;}}
  }}
 </style></head>

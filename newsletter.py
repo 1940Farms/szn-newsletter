@@ -136,6 +136,27 @@ def read_recipe(url, prods):
             "cook": clean(cook.group(1)) if cook else "", "products": [prods[x] for x in used[:2]]}
 
 
+def dress_product(prod, folder="img"):
+    """Add the website's own one-line description and a tightly cropped bottle photo."""
+    page = get(prod["url"]).text
+    m = re.search(r'<meta name="description" content="([^"]*)"', page)
+    about = clean(m.group(1)) if m else ""
+    about = re.sub(r"\s*(Single (bottle|jar)|\d+ mL).*$", "", about)
+    about = about.split(": ", 1)[1] if about.startswith("SZN Spice Co.") and ": " in about else re.sub(r"^SZN Spice Co\.[^.]*\.\s*", "", about)
+    if 15 < len(about) < 160:
+        prod["about"] = html.escape(about[0].upper() + about[1:], False)
+    im = Image.open(io.BytesIO(get(prod["img"]).content))
+    if im.mode in ("RGBA", "LA", "P"):
+        im = im.convert("RGBA")
+        im = im.crop(im.getchannel("A").getbbox())
+        im.thumbnail((400, 400))
+        rel = f"{folder}/product-{prod['url'].rsplit('/', 1)[1]}.png"
+        os.makedirs(os.path.join(ROOT, "site", folder), exist_ok=True)
+        im.save(os.path.join(ROOT, "site", rel), optimize=True)
+        prod["big"] = f"{os.environ.get('PREVIEW_BASE') or CFG['pages_url']}/{rel}"
+    return prod
+
+
 # ---------- Instagram, through Buffer ----------
 QUERY = """query($after: String) { posts(first: 50, after: $after, input: {organizationId: "%s",
  filter: {status: [sent], channelIds: ["%s"]}, sort: [{field: dueAt, direction: desc}]}) {
@@ -211,11 +232,13 @@ def save_cover(post, date):
 def render(issue):
     """Same post-processing as build_roundup.main, returning the compact HTML."""
     out = template.build(issue)
-    tok = r"(?:&rarr;|[A-Za-z0-9.,'\u2019@!?\-]+)"
+    tok = r"(?:&rarr;|&amp;|[A-Za-z0-9.,'\u2019@!?\-]+)"
     i = out.index("<body")
     out = out[:i] + re.sub(tok + r"(?:&nbsp;" + tok + r")+",
                            lambda m: '<span style="white-space:nowrap;">' + m.group(0).replace("&nbsp;", " ") + "</span>", out[i:])
     out = re.sub(r"<!--.*?-->", "", out, flags=re.S)
+    # Zoho garbles a no-break space that sits next to "&", so never leave one there.
+    out = out.replace("&amp;&nbsp;", "&amp; ").replace("&nbsp;&amp;", " &amp;")
     return re.sub(r"\n\s*", "\n", out)
 
 
@@ -252,6 +275,8 @@ def build(date):
         rec = read_recipe(url, prods)
         if not rec or get(rec["img"]).status_code != 200:
             continue
+        if len(rec["products"]) == 1:
+            rec["products"] = [dress_product(dict(rec["products"][0]))]
         cook = re.match(r"(?:about )?(\d+)\s*(min|minutes|hour|hours)\b", rec["cook"], re.I)
         subject = rec["title"] + (f" in {cook.group(1)} {cook.group(2).lower()}" if cook and "+" not in rec["cook"] else "")
         subject = re.sub(r" min$", " minutes", subject)
