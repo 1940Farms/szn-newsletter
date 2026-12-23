@@ -62,8 +62,17 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         if: steps.due.outputs.go == 'yes'
         with: { path: site }
-      - uses: actions/deploy-pages@v4
+      - name: Publish the email page
+        id: publish
         if: steps.due.outputs.go == 'yes'
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+      - name: Wait before trying again
+        if: steps.publish.outcome == 'failure'
+        run: sleep 45
+      - name: Publish the email page, second try
+        if: steps.publish.outcome == 'failure'
+        uses: actions/deploy-pages@v4
       - name: Create the Zoho campaign
         if: steps.due.outputs.go == 'yes' && env.MODE != 'test'
         run: python newsletter.py zoho --mode "$MODE"
