@@ -354,11 +354,19 @@ def segment_id(tok):
 
 
 def discover():
+    """Logs are public: print structure and segment names only, never contacts, owners or list keys."""
     tok = zoho_token()
-    for lst in zoho(tok, "getmailinglists", range=100).get("list_of_details", []):
-        print("LIST", lst.get("listname"), "| contacts:", lst.get("noofleads"), "| segments:", lst.get("segments"))
+    for args in ({}, {"fromindex": 1, "range": 20}, {"sort": "asc", "fromindex": 1, "range": 20}):
+        d = zoho(tok, "getmailinglists", **args)
+        lists = d.get("list_of_details") or []
+        print("Lists with", args, "->", "code", d.get("code"), "|", d.get("message"), "| status", d.get("status"), "| fields", sorted(d), "| lists", len(lists))
+        for x in lists:
+            print("   fields", sorted(x), "| segments", type(x.get("segments")).__name__, str(x.get("segments"))[:600])
+    try:
+        print("Topic used:", topic_id(tok) or "none, topics are off")
+    except Stop as e:
+        print("Topic:", e)
     print("Segment used:", segment_id(tok))
-    print("Topic used:", topic_id(tok) or "none, topics are off")
 
 
 def campaign(mode):
