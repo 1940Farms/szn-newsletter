@@ -322,12 +322,16 @@ def zoho(tok, path, **data):
 def topic_id(tok):
     if CFG.get("topic_id"):
         return CFG["topic_id"]
-    r = requests.get("https://ma.zoho.com/api/v1/topics", timeout=60, headers={"Authorization": "Zoho-oauthtoken " + tok},
-                     params={"details": "{from_index:0,range:100}"})
-    try:
-        data = r.json()
-    except ValueError:
-        raise Stop(f"Zoho topics gave an unreadable answer ({r.status_code})")
+    data = {}
+    # Zoho's documented form is refused, so try proper JSON first.
+    for q in ({"details": '{"from_index":0,"range":100}'}, {"details": '{"from_index":"0","range":"100"}'}, {}, {"resfmt": "JSON"}):
+        r = requests.get("https://ma.zoho.com/api/v1/topics", timeout=60, headers={"Authorization": "Zoho-oauthtoken " + tok}, params=q)
+        try:
+            data = r.json()
+        except ValueError:
+            continue
+        if data.get("topicDetails"):
+            break
     if str(data.get("code")) == "4016":
         return ""  # topics are not switched on for this account
     hits = [str(t["topicId"]) for t in data.get("topicDetails", []) if t.get("topicName", "").strip().lower() == CFG["topic_name"].lower()]
@@ -337,44 +341,15 @@ def topic_id(tok):
 
 
 def segment_id(tok):
-    if CFG.get("segment_id"):
-        return CFG["segment_id"]
-    found = {}
-    for lst in zoho(tok, "getmailinglists", range=100).get("list_of_details", []):
-        seg = lst.get("segments") or "{}"
-        seg = json.loads(seg) if isinstance(seg, str) else seg
-        for k, v in (seg.items() if isinstance(seg, dict) else []):
-            found[str(k)] = str(v)
-    want = CFG["segment_name"].lower()  # exact match only, so it can never go to a wider audience
-    hits = {k for k, v in found.items() if v.strip().lower() == want} | {v for k, v in found.items() if k.strip().lower() == want}
-    hits = [x for x in hits if x.isdigit()]
-    if len(hits) != 1:
-        raise Stop(f"Could not find exactly one segment called '{CFG['segment_name']}'. Run discover.")
-    return hits[0]
+    # Zoho's list lookup doesn't return segments, so the ID (from the segment's own page in Zoho) is fixed in config.json.
+    if not str(CFG.get("segment_id", "")).isdigit():
+        raise Stop("segment_id is not set in config.json")
+    return CFG["segment_id"]
 
 
 def discover():
-    """Logs are public: print structure and segment names only, never contacts, owners or list keys."""
     tok = zoho_token()
-    head = {"Authorization": "Zoho-oauthtoken " + tok}
-    for host in ("marketingautomation.zoho.com", "ma.zoho.com"):
-        for method in ("POST", "GET"):
-            r = requests.request(method, f"https://{host}/api/v1/getmailinglists", headers=head, timeout=60,
-                                 params={"resfmt": "JSON", "sort": "asc", "fromindex": 1, "range": 20})
-            try:
-                d = r.json()
-            except ValueError:
-                d = {}
-            lists = d.get("list_of_details") or []
-            print(host, method, r.status_code, r.headers.get("content-type"), "| code", d.get("code", d.get("Code")),
-                  "|", d.get("message"), "| lists", len(lists))
-            for x in lists:
-                print("   fields", sorted(x), "| segments", str(x.get("segments"))[:600])
-    for host in ("ma.zoho.com", "marketingautomation.zoho.com"):
-        r = requests.get(f"https://{host}/api/v1/topics", headers=head, timeout=60, params={"details": "{from_index:0,range:20}"})
-        body = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", r.text))[:200]
-        print("topics", host, r.status_code, r.headers.get("content-type"), "|", [t.get("topicName") for t in r.json().get("topicDetails", [])]
-              if "topicDetails" in r.text else body)
+    print("Zoho accepts the key. Segment:", segment_id(tok), "| Topic:", topic_id(tok) or "topics are off")
 
 
 def campaign(mode):
