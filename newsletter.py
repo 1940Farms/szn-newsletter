@@ -328,27 +328,10 @@ def zoho(tok, path, **data):
 
 
 def topic_id(tok):
-    if CFG.get("topic_id"):
-        return CFG["topic_id"]
-    data, topics = {}, {}
-    # Zoho's documented form is refused, so try a few and collect every topic returned.
-    tries = [{"details": '{"from_index":%d,"range":%d}' % x} for x in ((0, 100), (1, 100), (0, 20), (1, 20), (0, 1), (1, 1), (2, 1), (3, 1))]
-    for q in tries + [{}, {"resfmt": "JSON"}, {"from_index": 0, "range": 20}]:
-        r = requests.get("https://ma.zoho.com/api/v1/topics", timeout=60, headers={"Authorization": "Zoho-oauthtoken " + tok}, params=q)
-        try:
-            data = r.json()
-        except ValueError:
-            continue
-        for t in data.get("topicDetails") or []:
-            topics[str(t.get("topicId"))] = t.get("topicName", "")
-        if CFG["topic_name"].lower() in [v.strip().lower() for v in topics.values()]:
-            break
-    if str(data.get("code")) == "4016":
-        return ""  # topics are not switched on for this account
-    hits = [k for k, v in topics.items() if v.strip().lower() == CFG["topic_name"].lower()]
-    if len(hits) != 1:
-        raise Stop(f"Could not find the topic '{CFG['topic_name']}' among {topics} ({data.get('code')} {data.get('message')}, fields {sorted(data)})")
-    return hits[0]
+    # Zoho's topic lookup returns nothing, so the ID (from Contacts, Topics in Zoho) is fixed in config.json.
+    if not str(CFG.get("topic_id", "")).isdigit():
+        raise Stop("topic_id is not set in config.json")
+    return CFG["topic_id"]
 
 
 def segment_id(tok):
