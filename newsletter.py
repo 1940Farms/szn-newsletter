@@ -243,7 +243,14 @@ def render(issue):
 
 
 def layout_problems(path):
-    r = subprocess.run([sys.executable, os.path.join(ROOT, "layout_check.py"), path], capture_output=True, text=True, timeout=120)
+    # Our own photos aren't public until the page is published, so check against the local copies.
+    local = path + ".check.html"
+    with open(path) as f, open(local, "w") as g:
+        g.write(f.read().replace(CFG["pages_url"], "file://" + os.path.join(ROOT, "site")))
+    try:
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "layout_check.py"), local], capture_output=True, text=True, timeout=120)
+    finally:
+        os.remove(local)
     if r.returncode == 4:
         raise Stop("The email does not display properly: " + r.stdout.strip())
     if r.returncode not in (0, 3):
@@ -383,9 +390,9 @@ def campaign(mode):
         time.sleep(15)
     else:
         raise Stop("The public copy of the email did not appear at " + url)
-    for p in issue["posts"]:
-        if get(p["img"]).status_code != 200:
-            raise Stop("Cover photo is not public yet: " + p["img"])
+    for img in {p["img"] for p in issue["posts"]} | {p["big"] for p in issue.get("products", []) if p.get("big")}:
+        if get(img).status_code != 200:
+            raise Stop("Photo is not public yet: " + img)
     tok = zoho_token()
     args = {"campaignname": issue["title"] + ("" if mode == "send" else " (automation test)"), "from_email": CFG["from_email"],
             "from_name": CFG["from_name"], "subject": issue["subject"], "content_url": url,
